@@ -1,0 +1,20 @@
+{
+ "repo": "models/OLMo-2-0425-1B-4bit",
+ "total_bytes": 928522240,
+ "groups": {
+  "embed": 128450560,
+  "attn": 168034304,
+  "norms_other": 503586816,
+  "lm_head": 128450560
+ },
+ "config": {
+  "hidden_size": 2048,
+  "intermediate_size": 8192,
+  "num_hidden_layers": 16,
+  "num_experts": null,
+  "num_experts_per_tok": null,
+  "vocab_size": 100352,
+  "tie_word_embeddings": false,
+  "norm_topk_prob": null
+ }
+}
