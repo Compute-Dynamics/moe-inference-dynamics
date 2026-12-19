@@ -2,7 +2,7 @@
 import json, os
 import numpy as np, pyarrow.parquet as pq
 from scipy.stats import spearmanr
-from moedyn.plot import plt, DCOL, DOMAINS, TEXT2, SEQ_CMAP
+from moedyn.plot import plt, DCOL, DOMAINS, TEXT2, EXP, save
 from moedyn.stats import entropy_norm, gini, cv, max_over_mean, boot_ci
 
 NL, NE, K = 16, 64, 8
@@ -78,19 +78,18 @@ for i, d in enumerate(DOMAINS):
     for j, l in enumerate([0, 7, 15]):
         ax = axes[i, j]; ax.bar(np.arange(NE), spec[d][l] * 100, width=0.8, color=DCOL[d])
         ax.axhline(12.5, color=TEXT2, lw=0.8, ls="--"); ax.set_ylim(0, 100)
-        if i == 0: ax.set_title(f"Couche {l}")
-        if j == 0: ax.set_ylabel(f"{d}\n%")
-for ax in axes[-1]: ax.set_xlabel("expert")
-fig.suptitle("EXP-002 — Spécialisation par domaine (k=8) ; tirets = uniforme 12,5 %", x=0.01, ha="left")
-fig.savefig("results/expert_activation/domain_specialization.png"); plt.close(fig)
+        if i == 0: ax.set_title(f"Layer {l}")
+        if j == 0: ax.set_ylabel(f"{d}\n% of tokens")
+for ax in axes[-1]: ax.set_xlabel("expert ID")
+save(fig, EXP / "expert-activation/figures", "01_domain_specialization")
 
 fig, ax = plt.subplots(1, 2, figsize=(10, 3.2))
 for d in DOMAINS: ax[0].plot(range(NL), np.array(maxspec[d]) * 100, marker="o", color=DCOL[d], label=d)
-ax[0].axhline(12.5, color=TEXT2, lw=0.8, ls="--"); ax[0].set_xlabel("couche"); ax[0].set_ylabel("spécialisation max (%)")
-ax[0].legend(ncol=3, fontsize=8); ax[0].set_title("Expert le plus sollicité, par domaine")
-ax[1].plot(range(NL), np.array(vs) * 100, marker="o", color=DCOL["code"]); ax[1].set_xlabel("couche")
-ax[1].set_ylabel("spécialisation vocab. k=1 (%)"); ax[1].set_title(f"Vocabulaire (ρ={rho.statistic:.2f})")
-fig.savefig("results/expert_activation/maxspec_vocab.png"); plt.close(fig)
+ax[0].axhline(12.5, color=TEXT2, lw=0.8, ls="--"); ax[0].set_xlabel("layer"); ax[0].set_ylabel("max specialization (%)")
+ax[0].legend(ncol=6, fontsize=8, loc="upper left", bbox_to_anchor=(0, -0.18)); ax[0].set_title("Most-used expert per layer")
+ax[1].plot(range(NL), np.array(vs) * 100, marker="o", color=DCOL["code"]); ax[1].set_xlabel("layer")
+ax[1].set_ylabel("vocabulary specialization, k=1 (%)"); ax[1].set_title(f"Vocabulary specialization (Spearman ρ = {rho.statistic:.2f})")
+save(fig, EXP / "expert-activation/figures", "02_max_specialization_and_vocabulary")
 
 # ---------------- EXP-003 ----------------
 metrics = {}
@@ -121,10 +120,10 @@ fig, ax = plt.subplots(1, 2, figsize=(10, 3.2))
 for d in DOMAINS:
     ax[0].plot(range(NL), metrics[d]["max_over_mean"], marker="o", color=DCOL[d], label=d)
     ax[1].plot(range(NL), metrics[d]["entropy_norm"], marker="o", color=DCOL[d], label=d)
-ax[0].set_ylabel("max / moyenne"); ax[1].set_ylabel("entropie normalisée")
-for a in ax: a.set_xlabel("couche")
-ax[0].legend(ncol=3, fontsize=8); ax[0].set_title("EXP-003 — Charge de l'expert le plus chargé"); ax[1].set_title("Uniformité de la charge (1 = parfait)")
-fig.savefig("results/expert_load_imbalance/imbalance.png"); plt.close(fig)
+ax[0].set_ylabel("max / mean load"); ax[1].set_ylabel("normalized entropy")
+for a in ax: a.set_xlabel("layer")
+ax[0].legend(ncol=6, fontsize=8, loc="upper left", bbox_to_anchor=(0, -0.18)); ax[0].set_title("Load of the busiest expert"); ax[1].set_title("Load uniformity (1 = perfectly even)")
+save(fig, EXP / "expert-load-imbalance/figures", "01_imbalance_per_layer")
 
 # ---------------- EXP-004 ----------------
 def overlap(E):  # (S,L,T,8) -> mean |S_t ∩ S_{t-1}|/8
@@ -185,19 +184,19 @@ fig, axes = plt.subplots(1, 2, figsize=(10, 3.4), sharey=True)
 for ax, src_name in zip(axes, ["teacher", "generated"]):
     for d in DOMAINS:
         ax.plot(CAPS, np.array(curves[src_name][d]["lru"]) * 100, marker="o", color=DCOL[d], label=d)
-    ax.plot(CAPS, np.array(CAPS) / NE * 100, color=TEXT2, ls="--", lw=1, label="hasard C/64")
-    ax.set_xlabel("capacité du cache (experts par couche)"); ax.set_title(f"LRU — {'texte réel' if src_name=='teacher' else 'texte généré'}")
-axes[0].set_ylabel("taux de succès (%)"); axes[0].legend(ncol=2, fontsize=8)
-fig.savefig("results/expert_temporal_locality/lru_hit_curves.png"); plt.close(fig)
+    ax.plot(CAPS, np.array(CAPS) / NE * 100, color=TEXT2, ls="--", lw=1, label="random, C/64")
+    ax.set_xlabel("cache capacity (experts per layer)"); ax.set_title(f"LRU — {'reference text' if src_name=='teacher' else 'generated text'}")
+axes[0].set_ylabel("hit rate (%)"); axes[0].legend(ncol=2, fontsize=8)
+save(fig, EXP / "expert-temporal-locality/figures", "01_lru_hit_rate")
 fig, ax = plt.subplots(figsize=(5.5, 3.4))
 pc = {"lru": "#257de0", "lfu": "#f47230", "belady": "#00b894", "static": "#6a4ce2"}
 for pol in pc:
     m = np.mean([curves["teacher"][d][pol] for d in DOMAINS], 0)
     ax.plot(CAPS, m * 100, marker="o", color=pc[pol], label=pol)
-ax.plot(CAPS, np.array(CAPS) / NE * 100, color=TEXT2, ls="--", lw=1, label="hasard")
-ax.set_xlabel("capacité (experts par couche)"); ax.set_ylabel("taux de succès (%)"); ax.legend(fontsize=8)
-ax.set_title("EXP-004 — Politiques de cache (moyenne des 6 domaines)")
-fig.savefig("results/expert_temporal_locality/policies.png"); plt.close(fig)
+ax.plot(CAPS, np.array(CAPS) / NE * 100, color=TEXT2, ls="--", lw=1, label="random")
+ax.set_xlabel("cache capacity (experts per layer)"); ax.set_ylabel("hit rate (%)"); ax.legend(fontsize=8)
+ax.set_title("Cache policies, mean of the 6 domains")
+save(fig, EXP / "expert-temporal-locality/figures", "02_cache_policies")
 
 json.dump(res2, open("results/expert_activation/results.json", "w"), indent=1)
 json.dump(res3, open("results/expert_load_imbalance/results.json", "w"), indent=1)
