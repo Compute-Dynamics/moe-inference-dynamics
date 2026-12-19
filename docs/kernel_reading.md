@@ -1,36 +1,59 @@
-# Ce que le noyau MoE de MLX lit réellement en mémoire
+# What the MLX MoE Kernel Actually Reads From Memory
 
-Versions : mlx 0.33.0, mlx-lm 0.32.2. Sources lues : `mlx_lm/models/olmoe.py`, `mlx_lm/models/switch_layers.py`,
-`mlx/backend/metal/quantized.cpp` (tag v0.33.0, `GatherQMM::eval_gpu`, l. 2711+).
+Versions: mlx 0.33.0, mlx-lm 0.32.2. Sources read: `mlx_lm/models/olmoe.py`, `mlx_lm/models/switch_layers.py`
+(installed under `.venv/`), and `mlx/backend/metal/quantized.cpp` at tag `v0.33.0`
+(`GatherQMM::eval_gpu`, line 2711 onward).
 
-## Chemin d'exécution d'une couche MoE
+**Status: code reading, not measurement.** The dispatch conditions below are read directly from the
+source. What each kernel reads from memory is inferred from the kernel names and a source comment; the
+Metal kernels themselves were not read.
 
-`OlmoeSparseMoeBlock.__call__` :
-1. `router_logits = gate(x_flat)` : matmul (T×2048)·(2048×64), fp16, non quantifié (1,18 Mo pour 16 couches).
-2. `softmax(precise=True)` sur 64 logits, puis `argpartition(-p, kth=7)[:, :8]` : les 8 indices **ne sont pas triés par score**.
-3. `scores = take_along_axis(p, indices)` ; `norm_topk_prob=False`, donc les scores ne sont **pas** renormalisés à 1.
-4. `SwitchGLU(x, indices)` : up, gate, swiglu, down, chacun via `mx.gather_qmm`.
+## Execution path of one MoE layer
+
+`OlmoeSparseMoeBlock.__call__`:
+1. `router_logits = gate(x_flat)`: matmul (T × 2048) · (2048 × 64), fp16, not quantized (1.18 MB for 16 layers).
+2. `softmax(precise=True)` over 64 logits, then `argpartition(-p, kth=7)[:, :8]`: the 8 indices are
+   **not sorted by score**.
+3. `scores = take_along_axis(p, indices)`; `norm_topk_prob=False`, so the scores are **not**
+   renormalized to sum to 1.
+4. `SwitchGLU(x, indices)`: up, gate, SwiGLU, down, each through `mx.gather_qmm`.
 5. `(y * scores).sum(-2)`.
 
-Dans `SwitchGLU`, `do_sort = indices.size >= 64`, soit T·8 ≥ 64, donc **T ≥ 8 tokens**. Le tri regroupe les paires (token, expert) par expert (`argsort` + gather de x, puis scatter inverse).
+In `SwitchGLU`, `do_sort = indices.size >= 64`, that is T · 8 ≥ 64, so **T ≥ 8 tokens**. Sorting groups
+the (token, expert) pairs by expert (`argsort` and a gather of x, then the inverse scatter).
 
-## Dispatch de `GatherQMM::eval_gpu`
+## Dispatch in `GatherQMM::eval_gpu`
 
-Avec ici M = 1 (x est étendu en `(..., 1, 1, D)`) et B = nombre de paires (token, expert) = 8T :
+Here M = 1 (x is expanded to `(..., 1, 1, D)`) and B = number of (token, expert) pairs = 8T:
 
-| Condition | Noyau | Lecture des poids |
+| Condition | Kernel | Weight reads |
 |---|---|---|
-| `M==1 && B>=16 && right_sorted && B/E >= 4` (E=64 → **B ≥ 256 → T ≥ 32**) | `gather_qmm_rhs` | Les paires triées d'un même expert partagent une tuile : chaque expert touché est lu **une fois** (≈ union). |
-| sinon, `M >= vector_limit` | `gather_qmm` | Non atteint ici (M=1). |
-| sinon (transpose) | `gather_qmv` | **Un matvec par paire** : chaque paire lit la matrice complète de son expert. |
+| `M==1 && B>=16 && right_sorted && B/E >= 4` (E = 64 → **B ≥ 256 → T ≥ 32**) | `gather_qmm_rhs` | Sorted pairs of the same expert share a tile: each selected expert is read **once** (≈ union). Inferred from the source comment "reuse reading x and w" |
+| otherwise, `M >= vector_limit` | `gather_qmm` | Not reached here (M = 1) |
+| otherwise (transposed) | `gather_qmv` | **One matvec per pair**: each pair reads its expert's full matrix |
 
-## Conséquences (hypothèses testées en EXP-006/007)
+## Consequences (hypotheses tested by Computational Sparsity and Batch Scaling)
 
-- **Decode batch 1** (T=1, 8 paires) : `gather_qmv` non trié ; 8 experts distincts lus une fois chacun. Lecture = 8 experts × 16 couches = 453 Mo. Aucun gaspillage.
-- **Decode batch 2 à 7** : `gather_qmv` non trié ; si deux tokens choisissent le même expert, celui-ci est lu **deux fois** depuis la DRAM, sauf si le SLC absorbe la seconde lecture (l'expert pèse 3,5 Mo ; les 8T matvecs s'exécutent dans le même dispatch et peuvent se chevaucher).
-- **Decode batch 8 à 31** : trié, mais toujours `gather_qmv` (B/E < 4) ; le tri rend les relectures du même expert **adjacentes dans le temps**, ce qui favorise les succès SLC, sans déduplication garantie.
-- **Decode batch ≥ 32 et prefill ≥ 32 tokens** : `gather_qmm_rhs` ; l'expert est lu environ une fois par couche.
+- **Decode, batch 1** (T = 1, 8 pairs): unsorted `gather_qmv`; 8 distinct experts, each read once.
+  8 experts × 16 layers = 453 MB. Nothing wasted.
+- **Decode, batch 2 to 7**: unsorted `gather_qmv`; if two tokens select the same expert, it is read
+  **twice** from DRAM, unless the SLC absorbs the second read (an expert weighs 3.5 MB, and the 8T
+  matvecs run in the same dispatch and can overlap).
+- **Decode, batch 8 to 31**: sorted, but still `gather_qmv` (B/E < 4). Sorting makes re-reads of the
+  same expert **adjacent in time**, which favors SLC hits, with no guaranteed deduplication.
+- **Decode at batch ≥ 32, and prefill of ≥ 32 tokens**: `gather_qmm_rhs`; each expert is read about once
+  per layer.
 
-**Prédiction** : temps d'une étape ≈ linéaire en 8T pour T < 32 (modèle « pairs »), puis rupture de pente à T = 32. Le modèle « union » ne devrait être approché qu'à partir de T ≥ 32. Une forte influence du SLC donnerait une courbe entre les deux. EXP-007 tranche.
+**Prediction**: step time is roughly linear in 8T for T < 32 (the "pairs" model), then the slope breaks
+at T = 32. The "union" model should only be approached from T ≥ 32. Strong SLC effects would give a curve
+between the two. Batch Scaling settles it.
 
-Pour un MoE 422B déchargé en mémoire secondaire, ceci signifie que la déduplication des experts entre requêtes doit être **explicite**, car le noyau ne la fait pas en dessous d'environ 4 tokens par expert.
+For an MoE offloaded to secondary storage, this means that deduplicating experts across requests must
+be done **explicitly**, because the kernel does not do it below about 4 tokens per expert.
+
+## How to verify
+
+- **Timing**: step time for 1, 2, 4 … 64 requests (`scripts/routing_sparsity_batch_timing.py`). Near-linear
+  growth up to 31 requests, then a break at 32, confirms this reading.
+- **Memory traffic**: a GPU trace in Instruments (Metal System Trace) shows which kernel runs and how
+  many bytes it reads.

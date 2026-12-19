@@ -1,54 +1,60 @@
-# Modèle roofline — OLMoE-1B-7B-0125-4bit sur M3 Pro 18 Go
+# Roofline Model — OLMoE-1B-7B-0125-4bit on Apple M3 Pro (18 GB)
 
-Reproduire : `uv run python scripts/weight_bytes.py`, `scripts/bandwidth.py`, `scripts/flops.py`, `scripts/roofline.py`.
-Toutes les valeurs ci-dessous sont **mesurées** (fichiers `results/*.json`), pas supposées.
+Reproduce: `uv run python -m scripts.weight_bytes`, `scripts.bandwidth`, `scripts.flops`, `scripts.roofline`.
+Every value below is **measured** (files in `results/*.json`), not assumed.
 
-## Entrées mesurées
+## Measured inputs
 
-| Grandeur | Valeur | Source |
+| Quantity | Value | Source |
 |---|---|---|
-| Octets par expert et par couche (gate+up+down, poids u32 + scales + biases fp16, groupe 64) | 3 538 944 o (3,54 Mo) | `weight_bytes_olmoe.json` |
-| Experts, total (64 × 16) | 3 624 Mo (93 % du modèle) | idem |
-| Attention (16 couches) | 151,1 Mo | idem |
-| lm_head (non lié à l'embedding) | 57,95 Mo | idem |
-| Routeur (16 × 2048 × 64, fp16) | 1,18 Mo | idem |
-| Cache KV par token de contexte (16 couches × K,V × 2048 × fp16) | 131 072 o | config |
-| Bande passante, lecture en flux (réduction sur 2 Gio) | **136,3 Go/s** | `bandwidth.json` |
-| Bande passante, matvec 4 bits 8192×2048 | 129,0 Go/s | idem |
-| Bande passante, matvec 4 bits à la forme d'un expert (1024×2048) | **111,2 Go/s** | idem |
-| Calcul, matmul 4 bits 512×2048×8192 | **4,94 TFLOP/s** | `flops.json` |
-| Calcul, matmul 4 bits à la forme d'un expert 512×2048×1024 | 3,56 TFLOP/s | idem |
+| Bytes per expert per layer (gate + up + down; u32 weights + fp16 scales and biases, group 64) | 3,538,944 B (3.54 MB) | `weight_bytes_olmoe.json` |
+| All experts (64 × 16) | 3,624 MB (93 % of the model) | same |
+| Attention (16 layers) | 151.1 MB | same |
+| Output head (not tied to the embedding) | 57.95 MB | same |
+| Router (16 × 2048 × 64, fp16) | 1.18 MB | same |
+| KV cache per context token (16 layers × K, V × 2048 × fp16) | 131,072 B | config |
+| Bandwidth, streaming read (reduction over 2 GiB) | **136.3 GB/s** | `bandwidth.json` |
+| Bandwidth, 4-bit matvec 8192 × 2048 | 129.0 GB/s | same |
+| Bandwidth, 4-bit matvec of expert shape (1024 × 2048) | **111.2 GB/s** | same |
+| Compute, 4-bit matmul 512 × 2048 × 8192 | **4.94 TFLOP/s** | `flops.json` |
+| Compute, 4-bit matmul of expert shape 512 × 2048 × 1024 | 3.56 TFLOP/s | same |
 
-Remarque : 136 Go/s représente 91 % des 150 Go/s annoncés par Apple. C'est le plafond retenu.
+136 GB/s is 91 % of the 150 GB/s Apple advertises. It is the ceiling used below.
 
-## Octets lus par token (decode, batch 1, contexte c)
+## Bytes read per token (decode, batch 1, context c)
 
 ```
-octets = 210,4 Mo (attention + routeur + lm_head + normes)
-       + 16 couches × 8 experts × 3,54 Mo = 453,0 Mo
-       + c × 0,131 Mo (cache KV)
-       ≈ 663 Mo + 0,131 Mo·c
+bytes = 210.4 MB (attention + router + output head + norms)
+      + 16 layers × 8 experts × 3.54 MB = 453.0 MB
+      + c × 0.131 MB (KV cache)
+      ≈ 663 MB + 0.131 MB · c
 ```
 
-| contexte | Mo/token | plafond (136 Go/s) | modèle « qmv » (experts à 111 Go/s) |
+| Context | MB per token | Ceiling (136 GB/s) | "qmv" model (experts at 111 GB/s) |
 |---|---|---|---|
-| 128 | 680 | 200 tok/s (5,0 ms) | 174 tok/s (5,7 ms) |
-| 512 | 731 | 187 tok/s | 164 tok/s |
-| 2048 | 932 | 146 tok/s | 132 tok/s |
+| 128 | 680 | 200 tokens/s (5.0 ms) | 174 tokens/s (5.7 ms) |
+| 512 | 731 | 187 tokens/s | 164 tokens/s |
+| 2,048 | 932 | 146 tokens/s | 132 tokens/s |
 
-## Decode à batch B : deux modèles concurrents (voir `kernel_reading.md`)
+## Decode at batch B: two competing models (see `kernel_reading.md`)
 
-- **« pairs »** (ce que prédit la lecture du code MLX pour B < 32) : chaque paire (token, expert) relit l'expert → 8·B lectures d'expert par couche. Débit quasi plat : 200 → 286 tok/s de B=1 à B=32 (ctx 128).
-- **« union »** (déduplication idéale, routage uniforme) : on lit l'union des experts touchés, E[|∪|] = 64·(1−(56/64)^B). Débit : 200 → 1010 tok/s à B=32.
+- **"pairs"** (what the MLX code predicts below 32 tokens): every (token, expert) pair re-reads its
+  expert, so 8·B expert reads per layer. Throughput is almost flat: 200 → 286 tokens/s from B = 1 to
+  B = 32 (context 128).
+- **"union"** (ideal deduplication, uniform routing): only the union of selected experts is read,
+  E[|∪|] = 64 · (1 − (56/64)^B). Throughput: 200 → 1,010 tokens/s at B = 32.
 
-L'écart entre ces deux courbes **est** la question d'EXP-006 et EXP-007.
+The gap between these two curves **is** the question of Computational Sparsity and Batch Scaling.
 
-## Prefill (une séquence de L tokens)
+## Prefill (one sequence of L tokens)
 
-Point de bascule (ridge) mesure → calcul : **L ≈ 59 tokens**. Au-delà, le prefill est limité par le calcul : plafond ≈ 2 100 tok/s (2 × 1,18 G paramètres actifs × L / 4,94 TFLOP/s). Ce plafond est optimiste, car il exclut l'attention quadratique et la faible taille des matmuls par expert (≈ L/8 lignes chacun).
+Ridge point between memory and compute: **L ≈ 59 tokens**. Beyond it, prefill is compute-bound, with a
+ceiling of about 2,100 tokens/s (2 × 1.18 G active parameters × L / 4.94 TFLOP/s). The ceiling is
+optimistic: it ignores quadratic attention and the small per-expert matmuls (about L/8 rows each).
 
-## Limites du modèle
+## Model limits
 
-- Ne compte ni le lancement des noyaux (≈ 20 noyaux × 16 couches par token) ni l'overhead Python.
-- Suppose un routage uniforme pour le modèle « union » ; la spécialisation réelle réduit l'union (mesuré en EXP-007).
-- Ne modélise pas le cache de dernier niveau (SLC) du GPU, qui peut absorber des relectures du même expert.
+- Ignores kernel launch cost (about 20 kernels × 16 layers per token) and Python overhead.
+- Assumes uniform routing for the "union" model; real specialization reduces the union (recorded by
+  Batch Scaling).
+- Ignores the GPU system-level cache (SLC), which may absorb repeated reads of the same expert.
