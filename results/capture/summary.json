@@ -1,0 +1,26 @@
+{
+ "teacher": {
+  "rows": 3145728,
+  "activations": 25165824,
+  "expected": 25165824,
+  "accounting_ok": true,
+  "seconds": 111.3293080329895
+ },
+ "prefill_vs_decode_topk_agreement": {
+  "code": 0.9974822998046875,
+  "arxiv": 0.9984588623046875,
+  "math": 0.998016357421875,
+  "wiki_en": 0.9980010986328125,
+  "c4": 0.998077392578125,
+  "wiki_fr": 0.99859619140625
+ },
+ "generated_rows": 196608,
+ "generated_sample": {
+  "code": "type__app_label__registries=True)\n\n    for permission in queryset:\n        permission_tree_list.append((\n            permission.content_type.app_label,  # app_label\n            permission.codename,              # codename\n        ",
+  "arxiv": " . this may be useful for obtaining an independent check of results from an rh model , for example . \n using this kinematic viscosity in the sph code , we have repeated the calculation of a 1 kpc magnetorotational instability -lrb- mri -rrb- disc in a semi-",
+  "math": "?$$\n\nWe can rewrite the expression by combining fractions with a common denominator:\n\n$$\\frac{1}{2^{1}}+\\frac{1}{2^{2}}+\\frac{1}{2^{3}}+\\cdots + \\frac{1}{2^{8}}+\\frac{1}{2",
+  "wiki_en": " Vuelta a España, 4th overall\n1969 Vuelta a España, 4th overall<|endoftext|>In this task, you are given a passage, a question and a list of single-word events identified from the passage. A event occurs before, after or during another event, e.g",
+  "c4": "cán de Agua is one of the country’s most well known volcanoes. Despite the constant volcanic activity in the area, Volcán de Agua has not erupted for several decades. And although the volcano’s current calm has inspired the region’s tourism industry, visitors to the",
+  "wiki_fr": "vert en 1955.\nLe site où est construit le Harrah's a été occupé par le Holiday Casino qui a ouvert en 1955.\n\nparfaitement situé\nIl est situé au cœur de Las Vegas et offre, dans une ambiance ch"
+ }
+}

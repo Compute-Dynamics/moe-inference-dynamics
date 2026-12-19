@@ -1,0 +1,49 @@
+{
+ "n_seq": 64,
+ "seq_len": 512,
+ "shuffle_seed": 1234,
+ "domains": {
+  "code": {
+   "dataset": "codeparrot/codeparrot-clean-valid",
+   "config": null,
+   "split": "train",
+   "docs": 66,
+   "sha256": "c2439eb836fb0a40"
+  },
+  "arxiv": {
+   "dataset": "ccdv/arxiv-summarization",
+   "config": null,
+   "split": "test",
+   "docs": 64,
+   "sha256": "8849b810a392f417"
+  },
+  "math": {
+   "dataset": "EleutherAI/hendrycks_math",
+   "config": "algebra",
+   "split": "test",
+   "docs": 167,
+   "sha256": "5d23d5f8cf793971"
+  },
+  "wiki_en": {
+   "dataset": "wikimedia/wikipedia",
+   "config": "20231101.en",
+   "split": "train",
+   "docs": 98,
+   "sha256": "d88b5802f0ff0077"
+  },
+  "c4": {
+   "dataset": "allenai/c4",
+   "config": "en",
+   "split": "validation",
+   "docs": 106,
+   "sha256": "3c398cec54d15ea4"
+  },
+  "wiki_fr": {
+   "dataset": "wikimedia/wikipedia",
+   "config": "20231101.fr",
+   "split": "train",
+   "docs": 86,
+   "sha256": "1c15146077a76c3f"
+  }
+ }
+}
