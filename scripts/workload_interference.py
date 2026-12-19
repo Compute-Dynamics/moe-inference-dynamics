@@ -56,6 +56,6 @@ summ = {c: boot_ci([r["tok_s"] for r in rows if r["cond"] == c]) for c in conds}
 base = summ["none"][0]
 res = {"summary": summ, "drop_vs_none": {c: 1 - summ[c][0] / base for c in conds}, "hogs_solo": solo,
        "rows": rows, "sysmon": mon.summary(), "samples": mon.samples}
-os.makedirs("results/exp008", exist_ok=True)
-json.dump(res, open("results/exp008/results.json", "w"), indent=1)
+os.makedirs("results/workload_interference", exist_ok=True)
+json.dump(res, open("results/workload_interference/results.json", "w"), indent=1)
 print(json.dumps({k: v for k, v in res.items() if k in ["summary", "drop_vs_none", "hogs_solo"]}, indent=1))

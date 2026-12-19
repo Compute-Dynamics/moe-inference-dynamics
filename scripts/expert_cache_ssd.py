@@ -8,7 +8,7 @@ from mlx_lm.models.cache import make_prompt_cache
 from moedyn import OLMOE, offload
 from moedyn.stats import boot_ci
 
-OUT = "results/exp004"; PATH = "data/experts.bin"
+OUT = "results/expert_temporal_locality"; PATH = "data/experts.bin"
 model, _ = load(OLMOE)
 data = np.load("data/corpus.npz")
 meta, total = offload.write_expert_file(model, PATH) if not os.path.exists(PATH) else (None, None)

@@ -9,7 +9,7 @@ from moedyn.sysmon import Monitor
 
 repo = sys.argv[1] if len(sys.argv) > 1 else OLMOE
 tag = "olmoe" if repo == OLMOE else "olmo2"
-OUT = "results/exp001"; os.makedirs(OUT, exist_ok=True)
+OUT = "results/runtime_baseline"; os.makedirs(OUT, exist_ok=True)
 model, tok = load(repo)
 data = np.load("data/corpus.npz")
 stream = data["wiki_en"].reshape(-1)  # 32k tokens of contiguous-ish text

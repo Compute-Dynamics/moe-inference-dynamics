@@ -46,4 +46,4 @@ for T in [1, 4, 8, 32, 128]:
     res[T] = {"router_ms": tm(router), "experts_ms": tm(experts), "full_ms": tm(full), "full_chain_ms": tm(full_chain),
               "sort_gather_scatter_ms": tm(sortonly), "weight_sum_ms": tm(weigh)}
     print(T, {k: round(v, 3) for k, v in res[T].items()}, flush=True)
-json.dump(res, open("results/exp005/micro.json", "w"), indent=1)
+json.dump(res, open("results/routing_overhead/micro.json", "w"), indent=1)

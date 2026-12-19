@@ -1,10 +1,10 @@
-"""Analysis + figures for EXP-005/006/007 from results/exp007/timing_raw.json and roofline."""
+"""Analysis + figures for EXP-005/006/007 from results/batch_scaling/timing_raw.json and roofline."""
 import json
 import numpy as np, pandas as pd
 from moedyn.plot import plt, TEXT2, SERIES
 from moedyn.stats import boot_ci
 
-raw = json.load(open("results/exp007/timing_raw.json")); df = pd.DataFrame(raw["rows"])
+raw = json.load(open("results/batch_scaling/timing_raw.json")); df = pd.DataFrame(raw["rows"])
 rf = json.load(open("results/roofline.json"))
 df["k"] = df["k"].fillna(8).astype(int)
 def ci(sel, col="step_ms"): return boot_ci(df.loc[sel, col].values)
@@ -30,8 +30,8 @@ ks = np.array([1, 2, 4, 8, 16, 32, 64]); ms = np.array([out6["async"]["k_sweep_m
 b, a = np.polyfit(ks, ms, 1)
 bpe = rf["inputs"]["bytes_per_expert_layer"]
 out6["fit_async"] = {"intercept_ms": a, "slope_ms_per_k": b, "implied_GBps_expert_reads": 16 * bpe / (b / 1e3) / 1e9}
-json.dump(out5, open("results/exp005/results.json", "w"), indent=1)
-json.dump(out6, open("results/exp006/results.json", "w"), indent=1)
+json.dump(out5, open("results/routing_overhead/results.json", "w"), indent=1)
+json.dump(out6, open("results/computational_sparsity/results.json", "w"), indent=1)
 
 fig, ax = plt.subplots(figsize=(5.5, 3.4))
 ax.plot(ks, ms, marker="o", color=SERIES[0], label="OLMoE mesuré (async)")
@@ -41,7 +41,7 @@ ax.axhline(d, color=SERIES[1], lw=1.5, label=f"OLMo-2 1B dense : {d:.1f} ms")
 ax.set_xscale("log", base=2); ax.set_xticks(ks); ax.set_xticklabels(ks)
 ax.set_xlabel("experts actifs par token (k)"); ax.set_ylabel("ms par token (batch 1)")
 ax.set_title("EXP-006 — Coût du decode selon le nombre d'experts actifs"); ax.legend(fontsize=8)
-fig.savefig("results/exp006/k_sweep.png"); plt.close(fig)
+fig.savefig("results/computational_sparsity/k_sweep.png"); plt.close(fig)
 
 # ---- EXP-007 ----
 e7 = df[df.exp == "007"]
@@ -60,7 +60,7 @@ for r in rows:
         r["pred_pairs_ms"] = pred(r["B"], min(K * r["B"], 10**9))
         r["pred_union_uniform_ms"] = pred(r["B"], E * (1 - (1 - K / E) ** r["B"]))
         r["pred_union_measured_ms"] = pred(r["B"], r["union_per_layer"])
-json.dump(rows, open("results/exp007/results.json", "w"), indent=1)
+json.dump(rows, open("results/batch_scaling/results.json", "w"), indent=1)
 t = pd.DataFrame([{**r, "step_ms": r["step_ms"][0], "tok_s": r["tok_s"][0]} for r in rows])
 print(t.round(2).to_string())
 
@@ -77,5 +77,5 @@ for a_ in ax: a_.set_xlabel("batch (séquences décodées en parallèle)"); a_.a
 ax[0].set_ylabel("tokens/s (total)"); ax[1].set_ylabel("ms par étape"); ax[1].set_ylim(0, max(t.step_ms.max(), 1) * 1.6)
 ax[0].legend(fontsize=8); ax[1].legend(fontsize=7)
 ax[0].set_title("EXP-007 — Débit selon le batch"); ax[1].set_title("Temps d'étape : mesure vs modèles")
-fig.savefig("results/exp007/batch.png"); plt.close(fig)
+fig.savefig("results/batch_scaling/batch.png"); plt.close(fig)
 print(json.dumps(out5, indent=1)); print(json.dumps(out6, indent=1))

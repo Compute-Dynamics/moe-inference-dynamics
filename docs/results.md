@@ -12,7 +12,7 @@ Pré-enregistrement : `docs/preregistration.md` (commit `1e4dfed`, antérieur à
 | Répétitions | 5 | IC 95 % ≈ ±1 % en pipeliné, ±4 à 8 % en synchrone | 5 suffit en pipeliné ; passer à 10 en synchrone |
 | Taille des documents | 2048 / 512 tokens max | à 2048 : seulement 16 documents arXiv | 512 (64 à 167 documents par domaine) |
 
-## EXP-001 Baseline — `results/exp001/olmoe.json`
+## EXP-001 Baseline — `results/runtime_baseline/olmoe.json`
 
 | Hypothèse | Prédit | Mesuré | Verdict |
 |---|---|---|---|
@@ -22,7 +22,7 @@ Pré-enregistrement : `docs/preregistration.md` (commit `1e4dfed`, antérieur à
 
 Le roofline explique le decode et le prefill à 10 % près. Les 8 % restants en decode correspondent à l'overhead de dispatch (≈ 20 noyaux × 16 couches).
 
-## EXP-002 Activation — `results/exp002/`
+## EXP-002 Activation — `results/expert_activation/`
 
 | Hypothèse | Prédit | Mesuré | Verdict |
 |---|---|---|---|
@@ -34,7 +34,7 @@ Le roofline explique le decode et le prefill à 10 % près. Les 8 % restants en 
 
 Contrôle comptable : 25 165 824 activations = 6 × 64 × 512 × 8 × 16. **OK.**
 
-## EXP-003 Déséquilibre — `results/exp003/`
+## EXP-003 Déséquilibre — `results/expert_load_imbalance/`
 
 | Hypothèse | Prédit | Mesuré | Verdict |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Contrôle comptable : 25 165 824 activations = 6 × 64 × 512 × 8 × 16. **OK.*
 | H3b domaines spécialisés | ≥ 3 sur ≥ 4 couches | ≥ 3 sur : code 16, math 16, wiki_fr 16, arxiv 14, wiki_en 7 (c4 : 2) | **confirmée** |
 | H3c fenêtre de 64 tokens plus déséquilibrée | Gini fenêtre ≥ 2 × Gini corpus | ratio 1,15 à 2,19 (seul c4 ≥ 2) ; contre le témoin par permutation : 1,06 à 1,70 | **réfutée** sur le seuil de 2 ×, mais l'excès de concentration temporelle est réel et significatif face au témoin |
 
-## EXP-004 Localité (simulation) — `results/exp004/simulation.json`
+## EXP-004 Localité (simulation) — `results/expert_temporal_locality/simulation.json`
 
 | Hypothèse | Prédit | Mesuré | Verdict |
 |---|---|---|---|
@@ -51,7 +51,7 @@ Contrôle comptable : 25 165 824 activations = 6 × 64 × 512 × 8 × 16. **OK.*
 | H4b LRU, C=32 | ≥ 65 % | **77 à 88 %** | **confirmée** |
 | H4b Belady − LRU, C=16 | ≥ 10 points | **11 à 15 points** | **confirmée** |
 | H4b LFU ≥ LRU aux petites capacités | oui | oui, dans 6/6 domaines | **confirmée** |
-| H4c vrai cache SSD | — | **non exécuté** (batterie) ; script prêt : `scripts/exp004_real_cache.py` | en attente |
+| H4c vrai cache SSD | — | **non exécuté** (batterie) ; script prêt : `scripts/expert_cache_ssd.py` | en attente |
 
 Distance de réutilisation médiane : **2 à 3 tokens** ; 89 à 92 % des réutilisations surviennent dans les 16 tokens. Un cache **statique** (experts les plus fréquents, profilés hors ligne) est nettement moins bon qu'un LRU dynamique sur les domaines généralistes : c4, C=16, 23 % contre 53 %.
 
@@ -61,7 +61,7 @@ Distance de réutilisation médiane : **2 à 3 tokens** ; 89 à 92 % des réutil
 
 | Exp. | Script | Remarque |
 |---|---|---|
-| EXP-005, 006, 007 | `scripts/exp005_007_timing.py`, puis `scripts/analyze_timing.py` ; `scripts/exp005_micro.py` | première tentative plantée (bug d'enregistrement pendant le prefill, corrigé) ; seconde arrêtée volontairement après 1/5 répétitions |
-| EXP-004 H4c | `scripts/exp004_real_cache.py` | écrit 3,6 Go dans `data/experts.bin` |
-| EXP-008 | `scripts/exp008_interference.py` | — |
-| Comparateur dense | `uv run python -m scripts.exp001_baseline models/OLMo-2-0425-1B-4bit` | — |
+| EXP-005, 006, 007 | `scripts/routing_sparsity_batch_timing.py`, puis `scripts/analyze_timing.py` ; `scripts/routing_overhead_micro.py` | première tentative plantée (bug d'enregistrement pendant le prefill, corrigé) ; seconde arrêtée volontairement après 1/5 répétitions |
+| EXP-004 H4c | `scripts/expert_cache_ssd.py` | écrit 3,6 Go dans `data/experts.bin` |
+| EXP-008 | `scripts/workload_interference.py` | — |
+| Comparateur dense | `uv run python -m scripts.runtime_baseline models/OLMo-2-0425-1B-4bit` | — |

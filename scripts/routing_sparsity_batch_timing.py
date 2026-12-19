@@ -64,5 +64,5 @@ with Monitor() as mon:
         for c in order:
             r = go(c, rep + 1); r.update(c); r["rep"] = rep; r["t"] = time.time(); rows.append(r)
         print("rep", rep, "done", flush=True)
-json.dump({"rows": rows, "sysmon": mon.summary(), "samples": mon.samples}, open("results/exp007/timing_raw.json", "w"))
+json.dump({"rows": rows, "sysmon": mon.summary(), "samples": mon.samples}, open("results/batch_scaling/timing_raw.json", "w"))
 print(mon.summary())
