@@ -6,9 +6,9 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from moedyn.traces import DOMAINS
 
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-DOMAINS = ["code", "arxiv", "math", "wiki_en", "c4", "wiki_fr"]
 DCOL = dict(zip(DOMAINS, SERIES))
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 
