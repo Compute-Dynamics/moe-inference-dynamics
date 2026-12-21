@@ -12,6 +12,7 @@ memory or routing respond. Hypotheses were committed before any measurement:
 | [Expert Activation](expert-activation/report.md) | Which experts work, by kind of text? | Done |
 | [Expert Load Imbalance](expert-load-imbalance/report.md) | How evenly do experts share the load? | Done |
 | [Expert Temporal Locality](expert-temporal-locality/report.md) | How often do tokens reuse their experts, and what would a cache capture? | Simulation done; real cache not run |
+| [Next-Layer Prediction](next-layer-prediction/report.md) | Can the next layer's experts be guessed in time to prefetch them? | Done (simulation) |
 | Routing Overhead | How much of a decode step does routing cost? | Script ready, not run |
 | Computational Sparsity | What does activating 8 of 64 experts save? | Script ready, not run |
 | Batch Scaling | Does batching help an MoE in MLX below 32 requests? | Script ready, not run |
@@ -29,6 +30,9 @@ memory or routing respond. Hypotheses were committed before any measurement:
 - **Consecutive tokens reuse 37–47 % of their experts.** A cache of 16 experts per layer (25 %) serves
   **53–67 %** of expert reads with LRU, more with per-sequence LFU, and an oracle shows 11–16 more points
   are reachable.
+- **The previous layer predicts the next one's experts**: 56 % of the 8 experts are guessed one layer
+  ahead (random: 12.5 %). Prefetching them lifts a 16-expert cache from 59 % to 70 % hits, three
+  quarters of the way to the oracle, for 36 % more transfers.
 - **Loading takes 1.2 s** and holds **3.89 GB** of MLX memory, equal to the weight size.
 
 ## Shared setup
