@@ -1,5 +1,5 @@
 """Background system sampler. powermetrics if passwordless sudo, else ioreg GPU utilization + pmset thermal/power."""
-import re, subprocess, threading, time, json
+import os, re, subprocess, threading, time, json
 
 
 def _sh(cmd):
@@ -11,6 +11,13 @@ def _sh(cmd):
 
 def power_source():
     return "battery" if "Battery Power" in _sh("pmset -g batt") else "ac"
+
+
+def require_ac():
+    """Stop a timing run that would start on battery: its results would not be comparable.
+    Override with MOEDYN_ALLOW_BATTERY=1 (the power source is still recorded by Monitor)."""
+    if power_source() == "battery" and os.environ.get("MOEDYN_ALLOW_BATTERY") != "1":
+        raise SystemExit("On battery power. Plug in, or set MOEDYN_ALLOW_BATTERY=1 to measure anyway.")
 
 
 def snapshot():

@@ -5,7 +5,9 @@ import mlx.core as mx
 from mlx_lm import load
 from moedyn import OLMOE, timing
 from moedyn.stats import boot_ci
-from moedyn.sysmon import Monitor
+from moedyn.sysmon import Monitor, require_ac
+
+require_ac()
 
 HOG = {
  "gpu": "import mlx.core as mx,time,sys\na=mx.random.normal((4096,4096)).astype(mx.float16);n=0;t=time.time()\nwhile True:\n  mx.eval(a@a);n+=1\n  if time.time()-t>2: print('TFLOPs',n*2*4096**3/(time.time()-t)/1e12,flush=True);n=0;t=time.time()",

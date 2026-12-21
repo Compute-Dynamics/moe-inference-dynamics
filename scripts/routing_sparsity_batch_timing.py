@@ -1,14 +1,16 @@
 """EXP-005 (routing ablations), EXP-006 (top-k sweep incl. dense 64, OLMo-2 dense), EXP-007 (batch sweep + expert union).
 All decode timings: prompt 128 tokens, greedy, per-token timestamps after materialization, interleaved random order."""
-import json, random, time, sys
+import json, os, random, time, sys
 import numpy as np
 import mlx.core as mx
 from mlx_lm import load
 from moedyn import OLMOE, OLMO2, routing, timing
 from moedyn.stats import boot_ci
-from moedyn.sysmon import Monitor
+from moedyn.sysmon import Monitor, require_ac
 
-REPS = 5
+REPS, WARMUP = 5, 2
+OUT = "results/batch_scaling"; os.makedirs(OUT, exist_ok=True)
+require_ac()
 moe, _ = load(OLMOE); dense, _ = load(OLMO2)
 routing.install_patch(moe)
 data = np.load("data/corpus.npz"); DOMS = list(data.keys())
@@ -48,7 +50,7 @@ for method in ["async", "sync"]:
     conds.append(dict(exp="005_006", model="dense", B=1, mix="mixed", mode="learned", k=None, method=method, ndec=48))
 # EXP-007 batch sweep
 for mdl in ["moe", "dense"]:
-    for B in [1, 2, 4, 8, 16, 24, 32, 48, 64]:
+    for B in [1, 2, 4, 8, 16, 24, 31, 32, 48, 64]:
         for mix in (["mixed", "same"] if mdl == "moe" else ["mixed"]):
             conds.append(dict(exp="007", model=mdl, B=B, mix=mix, mode="learned", k=None, method="async", ndec=24))
 
@@ -56,7 +58,8 @@ def go(c, rep):
     m = moe if c["model"] == "moe" else dense
     return run(m, c["B"], c["mix"], rep, c["ndec"], c["method"], c["mode"], c["k"], record=(c["model"] == "moe" and c["exp"] == "007"))
 
-for c in conds: go(c, 0)  # warmup
+for _ in range(WARMUP):
+    for c in conds: go(c, 0)
 rows = []; rng = random.Random(5)
 with Monitor() as mon:
     for rep in range(REPS):
@@ -64,5 +67,8 @@ with Monitor() as mon:
         for c in order:
             r = go(c, rep + 1); r.update(c); r["rep"] = rep; r["t"] = time.time(); rows.append(r)
         print("rep", rep, "done", flush=True)
-json.dump({"rows": rows, "sysmon": mon.summary(), "samples": mon.samples}, open("results/batch_scaling/timing_raw.json", "w"))
+        # save after every repetition, so an interruption keeps the completed ones
+        json.dump({"rows": rows, "complete": False, "sysmon": mon.summary()}, open(f"{OUT}/timing_raw.partial.json", "w"))
+json.dump({"rows": rows, "complete": True, "sysmon": mon.summary(), "samples": mon.samples}, open(f"{OUT}/timing_raw.partial.json", "w"))
+os.replace(f"{OUT}/timing_raw.partial.json", f"{OUT}/timing_raw.json")
 print(mon.summary())

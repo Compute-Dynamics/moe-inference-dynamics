@@ -1,9 +1,10 @@
 """Analysis + figures for EXP-005/006/007 from results/batch_scaling/timing_raw.json and roofline."""
-import json
+import json, os
 import numpy as np, pandas as pd
 from moedyn.plot import plt, TEXT2, SERIES
 from moedyn.stats import boot_ci
 
+for d in ["routing_overhead", "computational_sparsity", "batch_scaling"]: os.makedirs(f"results/{d}", exist_ok=True)
 raw = json.load(open("results/batch_scaling/timing_raw.json")); df = pd.DataFrame(raw["rows"])
 rf = json.load(open("results/roofline.json"))
 df["k"] = df["k"].fillna(8).astype(int)

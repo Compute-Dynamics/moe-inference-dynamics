@@ -7,6 +7,9 @@ from mlx_lm import load
 from mlx_lm.models.cache import make_prompt_cache
 from moedyn import OLMOE, offload
 from moedyn.stats import boot_ci
+from moedyn.sysmon import require_ac
+
+require_ac()
 
 OUT = "results/expert_temporal_locality"; PATH = "data/experts.bin"
 model, _ = load(OLMOE)

@@ -1,12 +1,15 @@
 """EXP-005 decomposition microbenchmark: for T tokens through 16 real MoE blocks (real weights), time
 (a) router only, (b) experts only given precomputed indices (SwitchGLU incl. sort/scatter when T>=8),
 (c) full block, (d) sort+gather+scatter only, (e) score weighting+sum only. Median of 50 reps after warmup."""
-import json, time
+import json, os, time
 import numpy as np
 import mlx.core as mx
 from mlx_lm import load
 from mlx_lm.models.switch_layers import _gather_sort, _scatter_unsort
 from moedyn import OLMOE
+from moedyn.sysmon import require_ac
+
+require_ac(); os.makedirs("results/routing_overhead", exist_ok=True)
 
 model, _ = load(OLMOE)
 blocks = [l.mlp for l in model.layers]
