@@ -37,6 +37,7 @@ before the capture and analysis scripts were written.
 ```bash
 uv run python -m scripts.capture_gate_prediction   # ~2 min, writes data/routing/gate_pred.npz
 uv run python -m scripts.slow_link                 # ~12 min
+uv run python -m scripts.ssd_link                  # part A, AC power only: results/slow_link/link.json
 ```
 
 ## Contents
