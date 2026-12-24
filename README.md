@@ -74,6 +74,7 @@ Run every script as `uv run python -m scripts.<name>`, on AC power with Low Powe
 The first level characterizes inference on one machine. The predictions for every experiment were
 committed before the first measurement. [Pre-registration](docs/preregistration.md) (in French) ·
 [EXP-009 pre-registration](docs/preregistration_exp009.md) ·
+[EXP-010 pre-registration](docs/preregistration_exp010.md) ·
 [Level 1 summary](experiments/level-1-characterization/README.md)
 
 | Level | Experiment | Question |
@@ -84,6 +85,7 @@ committed before the first measurement. [Pre-registration](docs/preregistration.
 | 1. Characterization | [Expert Load Imbalance](experiments/level-1-characterization/expert-load-imbalance/report.md) | How evenly do experts share the load? |
 | 1. Characterization | [Expert Temporal Locality](experiments/level-1-characterization/expert-temporal-locality/report.md) | How often do tokens reuse their experts, and what would a cache capture? |
 | 1. Characterization | [Next-Layer Prediction](experiments/level-1-characterization/next-layer-prediction/report.md) | Can the next layer's experts be guessed in time to prefetch them? |
+| 1. Characterization | [Slow Link](experiments/level-1-characterization/slow-link/report.md) | For which ratio of transfer to compute time do routing regularities shorten a token? (simulation) |
 | 1. Characterization | Routing Overhead | How much of a decode step does routing cost? (not run yet) |
 | 1. Characterization | Computational Sparsity | What does activating 8 of 64 experts save? (not run yet) |
 | 1. Characterization | Batch Scaling | Does batching help an MoE in MLX below 32 requests? (not run yet) |
@@ -142,6 +144,7 @@ shows both names.
 | `results/capture/`, `results/proto/`, `corpus_manifest.json` | `3fccba6` | `capture_routing`, `proto_hooks`, `prepare_data` at that commit |
 | `results/model_loading/results.json` | `14c47cd` | `scripts/model_loading.py` in the same commit |
 | `results/next_layer_prediction/results.json` | the commit that adds `scripts/next_layer_prediction.py` | that script, run on the routing capture of `3fccba6`; pre-registered in `e76cbbc` |
+| `results/slow_link/results.json`, `results/capture/gate_prediction.json` | the commit that adds `scripts/slow_link.py` | `capture_gate_prediction` (new forward pass, checked against the capture of `3fccba6`) then `slow_link`; pre-registered in `b182f90` |
 
 Figures are not results: they are redrawn from these JSON files, and the commit that holds a figure
 says nothing about when its data was measured.

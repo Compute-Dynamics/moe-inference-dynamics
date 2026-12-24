@@ -1,0 +1,9 @@
+{
+ "horizons": [
+  1,
+  2
+ ],
+ "top": 16,
+ "true_top8_mismatches": 0,
+ "token_layers": 3145728
+}

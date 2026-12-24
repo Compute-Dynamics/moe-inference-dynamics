@@ -13,6 +13,7 @@ memory or routing respond. Hypotheses were committed before any measurement:
 | [Expert Load Imbalance](expert-load-imbalance/report.md) | How evenly do experts share the load? | Done |
 | [Expert Temporal Locality](expert-temporal-locality/report.md) | How often do tokens reuse their experts, and what would a cache capture? | Simulation done; real cache not run |
 | [Next-Layer Prediction](next-layer-prediction/report.md) | Can the next layer's experts be guessed in time to prefetch them? | Done (simulation) |
+| [Slow Link](slow-link/report.md) | For which ratio of transfer to compute time do routing regularities shorten a token? | Simulation done; link and real prefetch not run |
 | Routing Overhead | How much of a decode step does routing cost? | Script ready, not run |
 | Computational Sparsity | What does activating 8 of 64 experts save? | Script ready, not run |
 | Batch Scaling | Does batching help an MoE in MLX below 32 requests? | Script ready, not run |
@@ -33,6 +34,10 @@ memory or routing respond. Hypotheses were committed before any measurement:
 - **The previous layer predicts the next one's experts**: 56 % of the 8 experts are guessed one layer
   ahead (random: 12.5 %). Prefetching them lifts a 16-expert cache from 59 % to 70 % hits, three
   quarters of the way to the oracle, for 36 % more transfers.
+- **On a slow link, memory budget matters more than prediction**: the next layer's router applied to the
+  current hidden state guesses 84 % of its experts, yet in simulation prefetching shortens a token by
+  15–21 % only when an expert transfers in under half a layer's compute time, 10 % at equal times and
+  nothing at five times. With 25 % of experts resident and equal times, a token is 3.9× slower.
 - **Loading takes 1.2 s** and holds **3.89 GB** of MLX memory, equal to the weight size.
 
 ## Shared setup
