@@ -26,6 +26,15 @@ def masks(E):  # (..., 8) -> one-hot (..., 64) bool
     np.put_along_axis(oh, E, True, axis=-1); return oh
 
 
+def transition(oh, h):
+    """M[l][e, f] = P(f selected at layer l+h | e selected at layer l), estimated on one-hot oh (S,L,T,64)."""
+    M = np.zeros((NL - h, NE, NE))
+    for l in range(NL - h):
+        a = oh[:, l].reshape(-1, NE).astype(np.float64); b = oh[:, l + h].reshape(-1, NE).astype(np.float64)
+        M[l] = (a.T @ b) / np.maximum(a.sum(0), 1)[:, None]
+    return M
+
+
 def _keep_top(mask, score, n, base=None):
     """Per (seq, layer): `base` plus the n highest-scoring experts of `mask`."""
     cand = np.where(mask, score, -np.inf)
@@ -35,12 +44,14 @@ def _keep_top(mask, score, n, base=None):
     return out
 
 
-def simulate(E, C, policy, static_set=None):
-    """E: (S,L,T,8). Per-(seq,layer) cache of C experts (C>=8), demand loading. Returns hit rate."""
+def simulate(E, C, policy, static_set=None, decay=0.9, prior=None, prior_w=0.0, per_layer=False):
+    """E: (S,L,T,8). Per-(seq,layer) cache of C experts (C>=8), demand loading. Returns hit rate
+    (per layer if per_layer). `aware` scores experts by an exponential moving average of selections
+    (`decay`) plus `prior_w` times a per-layer popularity prior (L, 64) in [0, 1]."""
     oh = masks(E); S, L, T, _ = oh.shape
     if policy == "static":
         return float((oh & static_set[None, :, None, :]).sum() / oh.sum())
-    cache = np.zeros((S, L, NE), bool); hits = 0
+    cache = np.zeros((S, L, NE), bool); hits = np.zeros(L)
     last = np.full((S, L, NE), -1e9); freq = np.zeros((S, L, NE))
     if policy == "belady":
         nxt = np.full((S, L, T, NE), 1e9); cur = np.full((S, L, NE), 1e9)
@@ -48,13 +59,16 @@ def simulate(E, C, policy, static_set=None):
             nxt[:, :, t] = cur; cur = np.where(oh[:, :, t], t, cur)
     for t in range(T):
         st = oh[:, :, t]
-        hits += (st & cache).sum()
-        last[st] = t; freq += st
+        hits += (st & cache).sum((0, 2))
+        last[st] = t
         if policy == "lru": score = last
-        elif policy == "lfu": score = freq + last * 1e-6
+        elif policy == "lfu": freq += st; score = freq + last * 1e-6
+        elif policy == "aware":
+            freq = decay * freq + (1 - decay) * st
+            score = freq + prior_w * prior[None] + last * 1e-6
         else: score = -nxt[:, :, t]
         cache = _keep_top(cache & ~st, score, C - K, st)
-    return float(hits / oh.sum())
+    return hits / oh.sum((0, 2, 3)) if per_layer else float(hits.sum() / oh.sum())
 
 
 def simulate_lru(oh, C, prefetch=None):
@@ -77,3 +91,48 @@ def simulate_lru(oh, C, prefetch=None):
     n = oh.sum()
     return {"hit_rate": float(hits / n), "demand_transfers": int(n - hits), "prefetch_transfers": int(prefetched),
             "transfers_per_token_layer": float((n - hits + prefetched) / (n / K))}
+
+
+def simulate_time(oh, C, r, pred=None, n=0, h=1):
+    """Time per token with experts on a slow link (EXP-010 part E). One link per sequence, served in issue
+    order; layers run in order and a layer starts once its experts have arrived. Times are in units of the
+    compute time of one layer; transferring one expert takes r (array of ratios, simulated together).
+    Demand misses of layer l are issued when l starts; then the n best-ranked experts of `pred` (S,L,T,top,
+    ranked indices for the target layer, -1 = none) for layer l+h that are not resident are transferred and
+    inserted as most recent. Returns mean slowdown per r (time / (L*T)), hit rate and transfers."""
+    S, L, T, _ = oh.shape; r = np.asarray(r, float); R = len(r); sidx = np.arange(S)
+    cache = np.zeros((S, L, NE), bool); last = np.full((S, L, NE), -1e9)
+    arr = np.zeros((S, R, L, NE)); now = np.zeros((S, R)); link = np.zeros((S, R))
+    hits = demand = pref = 0
+    for t in range(T):
+        for l in range(L):
+            st, c = oh[:, l, t], cache[:, l]
+            hit, miss = st & c, st & ~c
+            wait = np.where(hit[:, None], arr[:, :, l], -np.inf).max(-1)
+            d = miss.sum(-1)[:, None]
+            start = np.maximum(now, link)
+            link = np.where(d > 0, start + d * r, link)
+            ready = np.where(d > 0, link, now)
+            arr[:, :, l] = np.where(miss[:, None], ready[..., None], arr[:, :, l])
+            hits += hit.sum(); demand += miss.sum()
+            if n and l + h < L:
+                cand = pred[:, l + h, t]
+                resident = np.take_along_axis(cache[:, l + h], np.maximum(cand, 0), -1) | (cand < 0)
+                keep = ~resident & (np.cumsum(~resident, -1) <= n)
+                k = keep.sum(-1)
+                if k.any():
+                    s2 = np.maximum(now, link)
+                    rows, cols = np.nonzero(keep); e = cand[rows, cols]
+                    pos = np.cumsum(keep, -1)[rows, cols]
+                    arr[rows, :, l + h, e] = s2[rows] + pos[:, None] * r[None]
+                    link = np.where(k[:, None] > 0, s2 + k[:, None] * r, link)
+                    pf = np.zeros((S, NE), bool); pf[rows, e] = True
+                    last[:, l + h] = np.where(pf, t - 0.5, last[:, l + h])
+                    cache[:, l + h] = _keep_top(cache[:, l + h] | pf, last[:, l + h], C)
+                    pref += k.sum()
+            now = np.maximum(np.maximum(now, wait), ready) + 1
+            last[:, l] = np.where(st, t, last[:, l])
+            cache[:, l] = _keep_top(c & ~st, last[:, l], C - K, st)
+    sel = hits + demand
+    return {"slowdown": (now / (L * T)).mean(0), "hit_rate": float(hits / sel),
+            "transfers_per_token_layer": float((demand + pref) / (sel / K))}

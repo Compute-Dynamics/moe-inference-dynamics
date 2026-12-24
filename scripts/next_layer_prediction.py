@@ -3,7 +3,7 @@ Pre-registered in docs/preregistration_exp009.md. Fit on sequences 0-31 of each 
 import json, os
 import numpy as np
 from moedyn.plot import plt, DOMAINS, SERIES, TEXT2, EXP, save
-from moedyn.traces import NL, NE, K, load, masks, simulate, simulate_lru
+from moedyn.traces import NL, NE, K, load, masks, simulate, simulate_lru, transition
 
 OUT, FIG = "results/next_layer_prediction", EXP / "next-layer-prediction/figures"
 os.makedirs(OUT, exist_ok=True)
@@ -13,15 +13,6 @@ rng = np.random.default_rng(1234)
 R = load("data/routing/teacher.parquet")
 fit = np.concatenate([masks(R[d]["E"][:32]) for d in DOMAINS])           # (S, L, T, 64) bool
 ev = {d: masks(R[d]["E"][32:]) for d in DOMAINS}
-
-
-def transition(oh, h):
-    """M[l][e, f] = P(f selected at layer l+h | e selected at layer l), from the fit split."""
-    M = np.zeros((NL - h, NE, NE))
-    for l in range(NL - h):
-        a = oh[:, l].reshape(-1, NE).astype(np.float64); b = oh[:, l + h].reshape(-1, NE).astype(np.float64)
-        M[l] = (a.T @ b) / np.maximum(a.sum(0), 1)[:, None]
-    return M
 
 
 def scores(oh, name, M=None, w=0.0, h=1):
